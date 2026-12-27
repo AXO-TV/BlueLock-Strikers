@@ -2,14 +2,9 @@ name: Installateurs
 
 on:
   workflow_dispatch:
-    inputs:
-      site:
-        description: "Adresse de ton site (ex. https://ton-site.fr)"
-        required: true
-        type: string
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   construire:
@@ -25,31 +20,33 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Adresse du site et numéro de version
+      - run: node build/preparer.js
         env:
-          SITE: ${{ inputs.site }}
           NUMERO: ${{ github.run_number }}
-        run: node build/preparer.js
       - run: npm ci
       - run: npx electron-builder ${{ matrix.cible }} --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: partie-${{ matrix.os }}
           if-no-files-found: error
+          retention-days: 1
           path: |
             dist/*.exe
-            dist/*.exe.blockmap
             dist/*.dmg
             dist/*.AppImage
-            dist/latest.yml
-            dist/latest-linux.yml
+            dist/latest*.yml
 
-  regrouper:
+  publier:
     needs: construire
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/upload-artifact/merge@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: installateurs
-          pattern: partie-*
-          delete-merged: true
+          path: fichiers
+          merge-multiple: true
+      - name: Mettre les fichiers en ligne
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: v1.2.${{ github.run_number }}
+        run: gh release create "$TAG" fichiers/* --latest --title "Launcher $TAG" --notes "Blue Lock STRIKERS launcher"
