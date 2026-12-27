@@ -10,6 +10,7 @@ const { Remote } = require('./lib/remote');
 const { sync } = require('./lib/sync');
 const { ping } = require('./lib/status');
 const { launchGame, gameDir } = require('./lib/game');
+const { Pages } = require('./lib/pages');
 const { Presence } = require('./lib/presence');
 const { LANGUAGES, UserError } = require('./lib/i18n');
 
@@ -25,6 +26,7 @@ const presence = new Presence();
 const openedAt = Date.now();
 
 let win;
+let pages;
 let config = null;
 let busy = false;
 let running = false;
@@ -58,6 +60,7 @@ function createWindow() {
   win.setMenu(null);
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  pages = new Pages(win, siteUrl, (status) => send('page', status));
   win.once('ready-to-show', () => win.show());
   win.loadFile(path.join(__dirname, 'ui/index.html'));
 }
@@ -218,6 +221,11 @@ ipcMain.handle('language', (_e, language) => {
 ipcMain.handle('link', (_e, url) => {
   if (/^https?:\/\//i.test(url ?? '')) shell.openExternal(url);
 });
+ipcMain.handle('page-open', (_e, url) => pages.open(url));
+ipcMain.handle('page-close', () => pages.close());
+ipcMain.handle('page-bounds', (_e, bounds) => pages.resize(bounds));
+ipcMain.handle('page-snapshot', () => pages.snapshot());
+ipcMain.handle('page-cover', (_e, covered) => pages.cover(covered));
 ipcMain.handle('folder', () => { fs.mkdirSync(gameDir(root), { recursive: true }); return shell.openPath(gameDir(root)); });
 ipcMain.handle('log', () => shell.openPath(logFile));
 ipcMain.handle('update', () => {

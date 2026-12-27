@@ -9,12 +9,17 @@ contextBridge.exposeInMainWorld('launcher', {
   saveSettings: call('settings'),
   setLanguage: call('language'),
   openLink: call('link'),
+  openPage: call('page-open'),
+  closePage: call('page-close'),
+  pageBounds: call('page-bounds'),
+  pageSnapshot: call('page-snapshot'),
+  coverPage: call('page-cover'),
   openFolder: call('folder'),
   openLog: call('log'),
   installUpdate: call('update'),
   minimize: call('minimize'),
   close: call('close'),
   on: (event, fn) => {
-    if (['state', 'status', 'account', 'update'].includes(event)) ipcRenderer.on(event, (_e, data) => fn(data));
+    if (['state', 'status', 'account', 'update', 'page'].includes(event)) ipcRenderer.on(event, (_e, data) => fn(data));
   },
 });

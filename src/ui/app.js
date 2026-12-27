@@ -13,6 +13,7 @@ let card = null;
 let update = null;
 let repairNote = 'set.repairNote';
 let viewer = null;
+let page = null; // onglet ouvert : { key, url, status }
 
 const t = (key, vars = {}) => (strings[key] ?? '').replace(/\{(\w+)\}/g, (_m, name) => vars[name] ?? '');
 
@@ -26,12 +27,61 @@ function render() {
   document.querySelectorAll('#links button').forEach((el) => { el.textContent = t(`nav.${el.dataset.key}`); });
   $('lang').innerHTML = `${window.FLAGS[settings.language] ?? ''}<span>${(settings.language ?? '').toUpperCase()}</span>`;
   document.querySelectorAll('#lang-menu button').forEach((el) => el.setAttribute('aria-checked', el.dataset.code === settings.language));
+  renderPage();
   $('repair-note').textContent = t(repairNote);
   $('ram-out').textContent = t('set.gb', { n: $('ram').value });
   renderPlay();
   renderStatus();
   renderNews();
   renderNotices();
+}
+
+function renderPage() {
+  $('home').hidden = Boolean(page);
+  $('page').hidden = !page;
+  document.querySelectorAll('#links button').forEach((el) => {
+    if (el.dataset.key === (page ? page.key : 'home')) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+  });
+  if (!page) return;
+  $('page-text').textContent = page.status === 'error' ? t('err.site') : page.status === 'ready' ? '' : t('page.loading');
+  $('page-retry').hidden = page.status !== 'error';
+}
+
+const sendBounds = () => {
+  const { x, y, width, height } = $('page').getBoundingClientRect();
+  return api.pageBounds({ x, y, width, height });
+};
+
+async function openPage(key, url) {
+  page = { key, url, status: 'loading' };
+  $('page').style.backgroundImage = '';
+  renderPage();
+  await sendBounds();
+  if (!(await api.openPage(url))) { goHome(); api.openLink(url); }
+}
+
+function goHome() {
+  if (!page) return;
+  page = null;
+  $('page').style.backgroundImage = '';
+  renderPage();
+  api.closePage();
+}
+
+// Avant d'ouvrir un menu ou les réglages par-dessus une page du site.
+async function coverPage(covered) {
+  if (!page) return;
+  if (covered) {
+    const image = await api.pageSnapshot().catch(() => null);
+    if (image) {
+      const img = new Image();
+      img.src = image;
+      await img.decode().catch(() => {});
+      $('page').style.backgroundImage = `url(${image})`;
+    }
+  }
+  await api.coverPage(covered);
+  if (!covered) $('page').style.backgroundImage = '';
 }
 
 function renderPlay() {
@@ -88,7 +138,7 @@ function renderNews() {
     if (n.url) {
       const b = document.createElement('button');
       b.textContent = t('news.read');
-      b.onclick = () => api.openLink(n.url);
+      b.onclick = () => openPage('', n.url);
       item.append(b);
     }
     box.append(item);
@@ -127,11 +177,16 @@ function showSkin() {
 function setAccount(next) { account = next; showSkin(); renderPlay(); }
 
 api.on('state', (s) => {
+  if (s.phase === 'running') goHome(); // coupe aussi le son des pages pendant la partie
   if (s.phase === 'error') { card = s; state = { phase: 'idle' }; } else { state = s; if (s.phase === 'working') card = null; }
   renderPlay();
   renderNotices();
 });
 api.on('status', (s) => { status = s.up ? { key: 'status.players', online: s.online, max: s.max } : { key: 'status.offline' }; renderStatus(); });
+api.on('page', (status) => { if (page) { page.status = status; renderPage(); } });
+new ResizeObserver(() => { if (page) sendBounds(); }).observe($('page'));
+new ResizeObserver(() => { if (page) sendBounds(); }).observe(document.querySelector('footer'));
+$('page-retry').onclick = () => openPage(page.key, page.url);
 api.on('account', setAccount);
 api.on('update', (u) => { update = u; renderNotices(); });
 
@@ -155,7 +210,15 @@ $('close').onclick = () => api.close();
 $('folder').onclick = () => api.openFolder();
 $('repair').onclick = async () => { repairNote = (await api.repair()) ? 'set.repairDone' : 'set.repairBusy'; $('repair-note').textContent = t(repairNote); };
 
-const toggleLanguages = (open) => { $('lang-menu').hidden = !open; $('lang').setAttribute('aria-expanded', open); };
+const toggleLanguages = async (open) => {
+  if (open === !$('lang-menu').hidden) return;
+  if (open) await coverPage(true);
+  $('lang-menu').hidden = !open;
+  $('lang').setAttribute('aria-expanded', open);
+  if (!open) await coverPage(false);
+};
+// Un clic dans la page du site ne se voit pas d'ici : la perte de focus ferme le menu.
+window.addEventListener('blur', () => toggleLanguages(false));
 $('lang').onclick = (e) => { e.stopPropagation(); toggleLanguages($('lang-menu').hidden); };
 document.addEventListener('click', () => toggleLanguages(false));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('lang-menu').hidden) { toggleLanguages(false); $('lang').focus(); } });
@@ -163,7 +226,9 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('lang
 const CHECKS = ['fullscreen', 'joinServer', 'keepOpen'];
 const NUMBERS = ['ram', 'width', 'height'];
 $('ram').oninput = () => { $('ram-out').textContent = t('set.gb', { n: $('ram').value }); };
-$('open-settings').onclick = () => {
+$('settings').addEventListener('close', () => coverPage(false));
+$('open-settings').onclick = async () => {
+  await coverPage(true);
   for (const k of CHECKS) $(k).checked = settings[k];
   for (const k of NUMBERS) $(k).value = settings[k];
   $('ram').oninput();
@@ -184,10 +249,11 @@ api.init().then((d) => {
   $('version').textContent = `Launcher ${d.version}`;
   if (!online) status = { key: 'status.site' };
   else if (!d.hasServer) status = { key: 'status.none' };
-  for (const link of d.links ?? []) {
+  for (const link of [{ key: 'home' }, ...(d.links ?? [])]) {
     const b = document.createElement('button');
     b.dataset.key = link.key;
-    b.onclick = () => api.openLink(link.url);
+    // Le site et Discord s'ouvrent dans le navigateur, le reste dans le launcher.
+    b.onclick = link.key === 'home' ? goHome : ['site', 'discord'].includes(link.key) ? () => api.openLink(link.url) : () => openPage(link.key, link.url);
     $('links').append(b);
   }
   for (const { code, name } of d.languages) {

@@ -27,7 +27,9 @@
   </div>
 </header>
 
-<main>
+<div id="update" hidden><span id="update-text"></span><button id="update-go"></button></div>
+
+<main id="home">
   <section class="hero">
     <h1><img src="logo.png" alt="Blue Lock STRIKERS"></h1>
     <div class="server">
@@ -52,6 +54,16 @@
   </section>
 </main>
 
+<section id="page" hidden>
+  <p id="page-text"></p>
+  <button id="page-retry" class="primary" data-t="page.retry" hidden></button>
+</section>
+
+<div id="card" role="alert" hidden>
+  <p id="card-text"></p>
+  <div><button id="card-log" data-t="card.log" hidden></button><button id="card-close" data-t="card.close"></button></div>
+</div>
+
 <footer>
   <div id="run" role="progressbar" aria-valuemin="0" aria-valuemax="100">
     <div class="caption"><span id="label"></span><span id="detail"></span></div>
@@ -59,12 +71,6 @@
   </div>
   <button id="play"><span id="play-text"></span></button>
 </footer>
-
-<div id="card" role="alert" hidden>
-  <p id="card-text"></p>
-  <div><button id="card-log" data-t="card.log" hidden></button><button id="card-close" data-t="card.close"></button></div>
-</div>
-<div id="update" hidden><span id="update-text"></span><button id="update-go"></button></div>
 
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">

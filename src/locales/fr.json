@@ -1,6 +1,7 @@
 {
   "lang.name": "Français",
   "lang.choose": "Langue",
+  "nav.home": "Accueil",
   "nav.site": "Site",
   "nav.shop": "Boutique",
   "nav.vote": "Vote",
@@ -10,6 +11,8 @@
   "nav.settings": "Réglages",
   "nav.minimize": "Réduire",
   "nav.close": "Fermer",
+  "page.loading": "Chargement de la page",
+  "page.retry": "Réessayer",
   "status.search": "Recherche du serveur",
   "status.players": "{online}/{max} joueurs en ligne",
   "status.offline": "Serveur hors ligne",

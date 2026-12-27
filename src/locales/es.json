@@ -1,6 +1,7 @@
 {
   "lang.name": "Español",
   "lang.choose": "Idioma",
+  "nav.home": "Inicio",
   "nav.site": "Web",
   "nav.shop": "Tienda",
   "nav.vote": "Votar",
@@ -10,6 +11,8 @@
   "nav.settings": "Ajustes",
   "nav.minimize": "Minimizar",
   "nav.close": "Cerrar",
+  "page.loading": "Cargando la página",
+  "page.retry": "Reintentar",
   "status.search": "Buscando el servidor",
   "status.players": "{online}/{max} jugadores en línea",
   "status.offline": "Servidor desconectado",

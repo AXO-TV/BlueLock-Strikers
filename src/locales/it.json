@@ -1,6 +1,7 @@
 {
   "lang.name": "Italiano",
   "lang.choose": "Lingua",
+  "nav.home": "Home",
   "nav.site": "Sito",
   "nav.shop": "Negozio",
   "nav.vote": "Vota",
@@ -10,6 +11,8 @@
   "nav.settings": "Impostazioni",
   "nav.minimize": "Riduci",
   "nav.close": "Chiudi",
+  "page.loading": "Caricamento della pagina",
+  "page.retry": "Riprova",
   "status.search": "Ricerca del server",
   "status.players": "{online}/{max} giocatori online",
   "status.offline": "Server offline",
