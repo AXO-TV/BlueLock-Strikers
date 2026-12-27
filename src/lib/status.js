@@ -21,7 +21,7 @@ const packet = (...parts) => { const body = Buffer.concat(parts); return Buffer.
 async function ping(host, port = 25565, timeout = 5000) {
   let target = { name: host, port };
   if (port === 25565 && !net.isIP(host)) {
-    const srv = await dns.resolveSrv(`_minecraft._tcp.${host}`).catch(() => []);
+    const srv = await resolveSrv(`_minecraft._tcp.${host}`);
     if (srv[0]) target = srv[0];
   }
   return new Promise((resolve, reject) => {
@@ -52,6 +52,19 @@ async function ping(host, port = 25565, timeout = 5000) {
       } catch (e) { fail(e); }
     });
   });
+}
+
+// Port caché derrière l'adresse (enregistrement SRV). Certains DNS de box refusent cette
+// question : on la pose alors en HTTPS à un DNS public.
+async function resolveSrv(name) {
+  try { return await dns.resolveSrv(name); } catch { /* deuxième essai ci-dessous */ }
+  try {
+    const res = await fetch(`https://dns.google/resolve?type=SRV&name=${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(4000) });
+    return ((await res.json()).Answer ?? []).filter((a) => a.type === 33).map((a) => {
+      const [, , port, host] = a.data.split(' ');
+      return { name: host.replace(/\.$/, ''), port: Number(port) };
+    });
+  } catch { return []; }
 }
 
 module.exports = { ping };

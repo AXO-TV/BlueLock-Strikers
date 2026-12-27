@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('launcher', {
   play: call('play'),
   repair: call('repair'),
   saveSettings: call('settings'),
+  setLanguage: call('language'),
   openLink: call('link'),
   openFolder: call('folder'),
   openLog: call('log'),

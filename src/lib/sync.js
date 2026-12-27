@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
+const { UserError } = require('./i18n');
 
 const ONCE = new Set(['options.txt', 'servers.dat']);
 const PARALLEL = 4;
@@ -22,7 +23,7 @@ function sha1(file) {
 function safeTarget(root, rel) {
   const target = path.resolve(root, rel);
   if (typeof rel !== 'string' || !rel || /[\\:\0]/.test(rel) || !target.startsWith(path.resolve(root) + path.sep)) {
-    throw new Error(`Chemin refusé : ${rel}`);
+    throw new UserError('err.file', rel);
   }
   return target;
 }
@@ -47,7 +48,7 @@ async function download(file, target, onBytes) {
       const hash = crypto.createHash('sha1');
       try {
         const res = await fetch(file.url, { signal: abort.signal, cache: 'no-store' });
-        if (!res.ok || !res.body) throw new Error(`réponse ${res.status}`);
+        if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
         const meter = new Transform({
           transform(chunk, _enc, done) {
             clearTimeout(timer);
@@ -60,13 +61,13 @@ async function download(file, target, onBytes) {
         });
         await pipeline(Readable.fromWeb(res.body), meter, fs.createWriteStream(tmp));
       } finally { clearTimeout(timer); }
-      if (hash.digest('hex') !== file.sha1) throw new Error('fichier reçu incomplet ou modifié');
+      if (hash.digest('hex') !== file.sha1) throw new Error('sha1');
       fs.renameSync(tmp, target);
       return;
     } catch (error) {
       onBytes(-got);
       fs.rmSync(tmp, { force: true });
-      if (attempt === 3) throw new Error(`${file.path} : ${error.message}`);
+      if (attempt === 3) throw new UserError('err.file', `${file.path} (${error.message})`);
       await new Promise((r) => setTimeout(r, 800 * attempt));
     }
   }
@@ -74,7 +75,7 @@ async function download(file, target, onBytes) {
 
 async function sync(files, root, onProgress = () => {}) {
   if (!files.some((f) => /^mods\/.+\.jar$/i.test(f.path))) {
-    throw new Error("Aucun mod n'a encore été envoyé sur le site.");
+    throw new UserError('err.noMods');
   }
   const wanted = new Set();
   const todo = [];

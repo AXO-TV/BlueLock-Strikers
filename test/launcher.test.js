@@ -48,9 +48,9 @@ test('synchronisation : installe, met à jour, supprime les mods en trop, garde 
 
 test('synchronisation : refuse une liste vide et les chemins dangereux', async () => {
   const dir = tmp();
-  await assert.rejects(sync([], dir), /Aucun mod/);
+  await assert.rejects(sync([], dir), { key: 'err.noMods' });
   for (const p of ['../evil.jar', '/etc/x', 'C:/x', 'mods\\..\\x']) {
-    await assert.rejects(sync([{ path: 'mods/a.jar' }, { path: p }].reverse(), dir), /Chemin refusé/);
+    await assert.rejects(sync([{ path: 'mods/a.jar' }, { path: p }].reverse(), dir), { key: 'err.file' });
   }
 });
 
@@ -81,4 +81,17 @@ test('réglages bornés, compte jamais écrit en clair', () => {
   s.saveAccount({ name: 'a', access_token: 'secret' });
   assert.equal(fs.existsSync(s.accountFile), false);
   assert.equal(s.getAccount().name, 'a');
+});
+
+test('langues : anglais par défaut, mêmes textes et variables partout', () => {
+  const { LANGUAGES } = require('../src/lib/i18n');
+  const vars = (s) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+  for (const { strings } of Object.values(LANGUAGES)) {
+    assert.deepEqual(Object.keys(strings), Object.keys(LANGUAGES.en.strings));
+    for (const [k, v] of Object.entries(strings)) assert.equal(vars(v), vars(LANGUAGES.en.strings[k]), k);
+  }
+  const s = new Store(tmp(), { maxRam: 8, safeStorage: {} });
+  assert.equal(s.getSettings().language, 'en');
+  assert.equal(s.saveSettings({ language: 'de' }).language, 'de');
+  assert.equal(s.saveSettings({ language: 'xx' }).language, 'en');
 });

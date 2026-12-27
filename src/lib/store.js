@@ -2,6 +2,8 @@
 const fs = require('fs');
 const path = require('path');
 
+const { LANGUAGES, DEFAULT_LANGUAGE } = require('./i18n');
+
 const DEFAULTS = { ram: 4, fullscreen: false, width: 1280, height: 720, joinServer: true, keepOpen: false };
 
 function readJson(file, fallback) {
@@ -35,6 +37,7 @@ class Store {
   }
   clean(s) {
     return {
+      language: Object.hasOwn(LANGUAGES, s.language ?? '') ? s.language : DEFAULT_LANGUAGE,
       ram: clamp(s.ram ?? DEFAULTS.ram, 2, this.maxRam, DEFAULTS.ram),
       fullscreen: Boolean(s.fullscreen ?? DEFAULTS.fullscreen),
       width: clamp(s.width ?? DEFAULTS.width, 640, 7680, DEFAULTS.width),

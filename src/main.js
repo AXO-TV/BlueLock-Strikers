@@ -11,6 +11,7 @@ const { sync } = require('./lib/sync');
 const { ping } = require('./lib/status');
 const { launchGame, gameDir } = require('./lib/game');
 const { Presence } = require('./lib/presence');
+const { LANGUAGES, UserError } = require('./lib/i18n');
 
 const root = path.join(app.getPath('appData'), '.bluelock-strikers');
 const logFile = path.join(root, 'launcher.log');
@@ -30,6 +31,13 @@ let running = false;
 
 const send = (event, data) => { if (win && !win.isDestroyed()) win.webContents.send(event, data); };
 const state = (phase, more = {}) => send('state', { phase, ...more });
+const fail = (e, withLog = true) => {
+  log(`[erreur] ${e.stack ?? e}`);
+  state('error', { key: e.key ?? 'err.other', detail: e.key ? e.detail : e.message, log: withLog });
+};
+const tr = (key) => LANGUAGES[store.getSettings().language].strings[key];
+const setPresence = (key, since) => presence.set(tr(key), tr('rpc.join'), config?.discordUrl, since);
+
 function log(line) {
   try { fs.appendFileSync(logFile, line.endsWith('\n') ? line : `${line}\n`); } catch { /* disque plein ou protégé */ }
 }
@@ -42,7 +50,7 @@ const publicAccount = (a) => a && {
 function createWindow() {
   win = new BrowserWindow({
     width: 1120, height: 680, minWidth: 980, minHeight: 620,
-    frame: false, show: false, backgroundColor: '#1546E0',
+    frame: false, show: false, backgroundColor: '#050914',
     title: 'Blue Lock : STRIKERS',
     icon: path.join(__dirname, '../build/icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -66,14 +74,15 @@ const newer = (a, b) => {
 };
 
 function checkForUpdate() {
-  if (!app.isPackaged) return;
+  if (!app.isPackaged || !config.updatesUrl) return;
   // macOS n'installe tout seul que les applications signées avec un compte Apple payant :
   // sur Mac, on prévient le joueur et on ouvre la page de téléchargement.
   if (process.platform === 'darwin') {
-    if (config.macVersion && newer(config.macVersion, app.getVersion())) send('update', { version: config.macVersion, manual: true });
+    remote.macVersion(config.updatesUrl).then((version) => {
+      if (version && newer(version, app.getVersion())) send('update', { version, manual: true });
+    }).catch((e) => log(`[mise à jour] ${e.message}`));
     return;
   }
-  if (!config.updatesUrl) return;
   autoUpdater.setFeedURL({ provider: 'generic', url: config.updatesUrl });
   autoUpdater.checkForUpdates().catch(() => { /* déjà noté par l'événement error */ });
 }
@@ -81,9 +90,9 @@ function checkForUpdate() {
 function loginError(e) {
   const code = String(e?.error ?? e?.message ?? e);
   log(`[connexion] ${code}`);
-  if (/ENTITLEMENTS|NO_MINECRAFT_ACCOUNT|NOT_FOUND/i.test(code)) return "Ce compte Microsoft ne possède pas Minecraft Java. Connecte-toi avec le compte qui a acheté le jeu.";
-  if (/fetch failed|network|ENOTFOUND/i.test(code)) return 'Connexion à Microsoft impossible. Vérifie ta connexion internet puis réessaie.';
-  return `Microsoft a refusé la connexion (${code.slice(0, 80)}). Réessaie, ou vérifie que ton compte Xbox est bien créé.`;
+  if (/ENTITLEMENTS|NO_MINECRAFT_ACCOUNT|NOT_FOUND/i.test(code)) return new UserError('err.noGame');
+  if (/fetch failed|network|ENOTFOUND/i.test(code)) return new UserError('err.network');
+  return new UserError('err.login', code.slice(0, 80));
 }
 
 // Renouvelle la session. Renvoie null s'il faut se reconnecter.
@@ -96,7 +105,7 @@ async function freshAccount() {
   }
   if (next.error) {
     if (next.errorType === 'oauth2') { store.clearAccount(); send('account', null); return null; }
-    throw new Error(loginError(next));
+    throw loginError(next);
   }
   store.saveAccount(next);
   send('account', publicAccount(next));
@@ -109,82 +118,86 @@ async function play() {
   try {
     fs.mkdirSync(root, { recursive: true });
     fs.writeFileSync(logFile, `Launcher ${app.getVersion()} - ${new Date().toISOString()}\n`);
-    state('working', { label: 'Connexion au compte', progress: null });
+    state('working', { key: 'step.account', progress: null });
     const account = await freshAccount();
-    if (!account) { busy = false; return state('error', { message: 'Ta session a expiré. Reconnecte-toi avec Microsoft.' }); }
+    if (!account) { busy = false; return fail(new UserError('err.session'), false); }
 
     config = await remote.config();
-    if (config.maintenance) { busy = false; return state('error', { message: config.maintenanceMessage }); }
+    if (config.maintenance) { busy = false; return state('error', { key: 'maintenance', message: config.maintenanceMessage }); }
 
-    state('working', { label: 'Vérification des mods', progress: null });
+    state('working', { key: 'step.mods', progress: null });
     const result = await sync(await remote.files(), gameDir(root), (n, total) => {
-      state('working', { label: 'Mise à jour des mods', progress: total ? n / total : 0 });
+      state('working', { key: 'step.modsUpdate', progress: total ? n / total : 0 });
     });
     log(`[mods] ${result.downloaded} téléchargé(s), ${result.removed} supprimé(s)`);
 
-    // Premières options du joueur : jeu en français, sans l'écran d'accessibilité.
+    // Premières options du joueur : jeu dans la langue du launcher, sans l'écran d'accessibilité.
     const options = path.join(gameDir(root), 'options.txt');
     if (!fs.existsSync(options)) {
-      fs.writeFileSync(options, 'version:3955\nlang:fr_fr\nonboardAccessibility:false\nskipMultiplayerWarning:true\n');
+      fs.writeFileSync(options, `version:3955\nlang:${LANGUAGES[store.getSettings().language].minecraft}\nonboardAccessibility:false\nskipMultiplayerWarning:true\n`);
     }
 
     const settings = store.getSettings();
     await launchGame({ root, account, settings, config }, {
       log,
-      step: (label, progress, speed) => state('working', { label, progress, speed }),
+      step: (key, progress, speed) => state('working', { key, progress, speed }),
       started: () => {
         running = true;
         state('running');
-        presence.set('Sur le terrain', config.discordUrl, Date.now());
+        setPresence('rpc.playing', Date.now());
         if (!settings.keepOpen) win.hide();
       },
       closed: (code, wasStarted) => {
         busy = running = false;
-        presence.set('Dans les vestiaires', config.discordUrl, openedAt);
+        setPresence('rpc.idle', openedAt);
         win.show();
         if (code === 0 || (wasStarted && code === null)) state('idle');
-        else state('error', { message: `Minecraft s'est fermé à cause d'une erreur (code ${code}). Le journal contient les détails.`, log: true });
+        else fail(new UserError('err.crash', code));
         refreshStatus();
       },
       error: (e) => {
         busy = false;
-        log(`[erreur] ${e.message}`);
-        state('error', { message: `Le jeu n'a pas pu être préparé : ${e.message}`, log: true });
+        fail(new UserError('err.prepare', e.message));
       },
     });
   } catch (e) {
     busy = false;
-    log(`[erreur] ${e.stack ?? e}`);
-    state('error', { message: e.message === 'fetch failed' ? 'Le site du serveur ne répond pas. Réessaie dans quelques minutes.' : e.message, log: true });
+    fail(e);
   }
 }
 
 ipcMain.handle('init', async () => {
-  const out = { version: app.getVersion(), maxRam, account: publicAccount(store.getAccount()), news: [], online: false };
+  const settings = store.getSettings();
+  const out = {
+    strings: LANGUAGES[settings.language].strings,
+    languages: Object.entries(LANGUAGES).map(([code, l]) => ({ code, name: l.strings['lang.name'] })),
+    version: app.getVersion(), maxRam, account: publicAccount(store.getAccount()), news: [], online: false };
   try {
     config = await remote.config();
     out.online = !config.offline;
-    out.discord = Boolean(config.discordUrl);
-    out.maintenance = config.maintenance ? config.maintenanceMessage : null;
+    out.links = [...config.links, ...(config.discordUrl ? [{ key: 'discord', url: config.discordUrl }] : [])];
+    out.background = config.background;
+    out.maintenance = config.maintenance ? { message: config.maintenanceMessage } : null;
     out.hasServer = Boolean(config.host);
     if (!store.hasSettings()) store.saveSettings({ ram: config.ram });
     out.news = await remote.news().catch((e) => { log(`[actualités] ${e.message}`); return []; });
     checkForUpdate();
     presence.start(config.discordAppId);
-    presence.set('Dans les vestiaires', config.discordUrl, openedAt);
+    setPresence('rpc.idle', openedAt);
     refreshStatus();
   } catch (e) { log(`[site] ${e.message}`); }
   out.settings = store.getSettings();
   return out;
 });
+const errorOut = (e) => ({ error: { key: e.key, detail: e.detail } });
 ipcMain.handle('login', async () => {
   try {
     const account = await microsoft.getAuth();
     if (!account) return { cancelled: true };
-    if (account.error) return { error: loginError(account) };
+    if (account.error) return errorOut(loginError(account));
     store.saveAccount(account);
     return { account: publicAccount(account) };
-  } catch (e) { return { error: loginError(e) }; }
+  } catch (e) { return errorOut(loginError(e)); }
 });
 ipcMain.handle('logout', () => { if (!busy) store.clearAccount(); return !busy; });
 ipcMain.handle('play', () => { play(); });
@@ -197,9 +210,13 @@ ipcMain.handle('repair', () => {
   return true;
 });
 ipcMain.handle('settings', (_e, patch) => store.saveSettings(patch ?? {}));
+ipcMain.handle('language', (_e, language) => {
+  const settings = store.saveSettings({ language });
+  if (config) setPresence(running ? 'rpc.playing' : 'rpc.idle', openedAt);
+  return { settings, strings: LANGUAGES[settings.language].strings };
+});
 ipcMain.handle('link', (_e, url) => {
-  const target = url === 'discord' ? config?.discordUrl : url;
-  if (/^https?:\/\//i.test(target ?? '')) shell.openExternal(target);
+  if (/^https?:\/\//i.test(url ?? '')) shell.openExternal(url);
 });
 ipcMain.handle('folder', () => { fs.mkdirSync(gameDir(root), { recursive: true }); return shell.openPath(gameDir(root)); });
 ipcMain.handle('log', () => shell.openPath(logFile));
@@ -211,7 +228,7 @@ ipcMain.handle('close', () => (running ? win.hide() : app.quit()));
 
 process.on('uncaughtException', (e) => {
   log(`[exception] ${e.stack ?? e}`);
-  if (busy) { busy = running = false; win?.show(); state('error', { message: `Erreur inattendue : ${e.message}`, log: true }); }
+  if (busy) { busy = running = false; win?.show(); fail(e); }
 });
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -223,6 +240,7 @@ else {
     setInterval(refreshStatus, 60000);
     if (app.isPackaged) {
       autoUpdater.logger = null;
+      autoUpdater.disableDifferentialDownload = true;
       autoUpdater.on('error', (e) => log(`[mise à jour] ${e.message}`));
       autoUpdater.on('update-downloaded', (info) => send('update', { version: info.version }));
     }

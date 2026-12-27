@@ -1,86 +1,91 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
-<title>Blue Lock : STRIKERS</title>
-<link rel="stylesheet" href="../../node_modules/@fontsource/saira-stencil-one/index.css">
-<link rel="stylesheet" href="../../node_modules/@fontsource-variable/saira/wdth.css">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob: https: http:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Blue Lock | STRIKERS</title>
+<link rel="stylesheet" href="../../node_modules/@fontsource/barlow-condensed/700.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/barlow-condensed/800.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/rajdhani/500.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/rajdhani/600.css">
+<link rel="stylesheet" href="../../node_modules/@fontsource/rajdhani/700.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="field" aria-hidden="true">
-  <svg class="pitch" viewBox="0 0 1000 1400" preserveAspectRatio="none">
-    <defs><pattern id="mow" width="1000" height="200" patternUnits="userSpaceOnUse"><rect width="1000" height="100" fill="#fff" opacity=".055"/></pattern></defs>
-    <rect width="1000" height="1400" fill="url(#mow)"/>
-    <g fill="none" stroke="#F2F6FF" stroke-width="7">
-      <rect x="40" y="40" width="920" height="1320"/>
-      <path d="M40 700H960M250 40V260H750V40M380 40V120H620V40M250 1360V1140H750V1360M405 260a120 70 0 0 0 190 0"/>
-      <circle cx="500" cy="700" r="165"/>
-    </g>
-  </svg>
-</div>
+<div class="backdrop" aria-hidden="true"><img id="background" alt="" hidden></div>
 
 <header>
-  <button id="discord" class="text" hidden>Discord</button>
-  <button id="open-settings" class="text">Réglages</button>
-  <button id="min" class="win" aria-label="Réduire"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
-  <button id="close" class="win" aria-label="Fermer"><svg viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
+  <nav id="links"></nav>
+  <div class="tools">
+    <div class="lang">
+      <button id="lang" aria-haspopup="true" aria-expanded="false" data-label="lang.choose"></button>
+      <div id="lang-menu" role="menu" hidden></div>
+    </div>
+    <button id="open-settings" class="icon" data-label="nav.settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.200"/><path d="M12 2.800v3M12 18.200v3M2.800 12h3M18.200 12h3M5.500 5.500l2.100 2.100M16.400 16.400l2.100 2.100M18.500 5.500l-2.100 2.100M7.600 16.400l-2.100 2.100"/><circle cx="12" cy="12" r="6.200"/></svg></button>
+    <button id="min" class="icon" data-label="nav.minimize"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button id="close" class="icon" data-label="nav.close"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+  </div>
 </header>
 
 <main>
-  <section class="info">
-    <h1><span>Blue Lock :</span> STRIKERS</h1>
-    <p id="status" class="status" role="status">Recherche du serveur</p>
-    <div id="news" class="news" tabindex="0" aria-label="Actualités"></div>
+  <section class="hero">
+    <h1><img src="logo.png" alt="Blue Lock STRIKERS"></h1>
+    <div class="server">
+      <p id="status" role="status"></p>
+      <div class="bar"><i id="fill"></i></div>
+    </div>
   </section>
-  <section class="stage">
+
+  <section class="panel news">
+    <h2 data-t="news.title"></h2>
+    <div id="news" tabindex="0"></div>
+  </section>
+
+  <section class="panel player">
+    <svg class="emblem" viewBox="-100 -100 200 200" aria-hidden="true"><g id="emblem"></g></svg>
     <canvas id="skin" hidden></canvas>
-    <div id="spot" class="spot" aria-hidden="true"></div>
-    <div class="who">
+    <p id="nobody" data-t="player.none"></p>
+    <div id="who" hidden>
       <strong id="name"></strong>
-      <button id="logout" class="text" hidden>Changer de compte</button>
+      <button id="logout" data-t="player.switch"></button>
     </div>
   </section>
 </main>
 
 <footer>
-  <div class="run" id="run" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Préparation du jeu">
+  <div id="run" role="progressbar" aria-valuemin="0" aria-valuemax="100">
     <div class="caption"><span id="label"></span><span id="detail"></span></div>
-    <div class="lane"><div id="ball" class="ball"><svg viewBox="0 0 40 40">
-      <circle cx="20" cy="20" r="18.5" fill="#F2F6FF" stroke="#06123F" stroke-width="2"/>
-      <path fill="#06123F" d="M20 12l7.6 5.5-2.9 9h-9.4l-2.9-9zM20 2l5 2.6-5 3.6-5-3.6zM37.4 15l-.8 6.2-5-3 1.8-5.9zM2.600 15l.8 6.200 5-3-1.800-5.900zM31 34.500l-5.600 2.400.6-6 6-.6zM9 34.500l5.600 2.400-.6-6-6-.6z"/>
-      <path stroke="#06123F" stroke-width="1.600" d="M20 8v4M27.600 17.500l4-1.500M24.700 26.500l2.500 4M15.300 26.500l-2.500 4M12.400 17.500l-4-1.500"/>
-    </svg></div></div>
+    <div class="bar big"><i id="progress"></i></div>
   </div>
-  <button id="play" class="goal"><span id="play-text">Jouer</span></button>
+  <button id="play"><span id="play-text"></span></button>
 </footer>
 
-<div id="card" class="card" role="alert" hidden>
+<div id="card" role="alert" hidden>
   <p id="card-text"></p>
-  <div><button id="card-log" hidden>Ouvrir le journal</button><button id="card-close">Fermer</button></div>
+  <div><button id="card-log" data-t="card.log" hidden></button><button id="card-close" data-t="card.close"></button></div>
 </div>
-<div id="update" class="update" hidden><span id="update-text"></span><button id="update-go">Redémarrer</button></div>
+<div id="update" hidden><span id="update-text"></span><button id="update-go"></button></div>
 
 <dialog id="settings" aria-labelledby="settings-title">
   <form method="dialog">
-    <h2 id="settings-title">Réglages</h2>
-    <label class="row range"><span>Mémoire pour Minecraft <output id="ram-out"></output></span><input type="range" id="ram" min="2" step="1"></label>
-    <div class="row"><span>Taille de la fenêtre</span>
-      <span class="size"><input type="number" id="width" min="640" max="7680" aria-label="Largeur"> × <input type="number" id="height" min="480" max="4320" aria-label="Hauteur"></span></div>
-    <label class="row"><span>Plein écran</span><input type="checkbox" id="fullscreen"></label>
-    <label class="row"><span>Rejoindre le serveur dès l'ouverture du jeu</span><input type="checkbox" id="joinServer"></label>
-    <label class="row"><span>Garder le launcher ouvert pendant la partie</span><input type="checkbox" id="keepOpen"></label>
-    <div class="tools">
-      <button type="button" id="folder">Ouvrir le dossier du jeu</button>
-      <button type="button" id="repair">Réparer l'installation</button>
+    <h2 id="settings-title" data-t="nav.settings"></h2>
+    <label class="row range"><span><b data-t="set.ram"></b> <output id="ram-out"></output></span><input type="range" id="ram" min="2" step="1"></label>
+    <div class="row"><b data-t="set.size"></b>
+      <span class="size"><input type="number" id="width" min="640" max="7680" data-label="set.width"> × <input type="number" id="height" min="480" max="4320" data-label="set.height"></span></div>
+    <label class="row"><b data-t="set.fullscreen"></b><input type="checkbox" id="fullscreen"></label>
+    <label class="row"><b data-t="set.join"></b><input type="checkbox" id="joinServer"></label>
+    <label class="row"><b data-t="set.keep"></b><input type="checkbox" id="keepOpen"></label>
+    <div class="actions">
+      <button type="button" id="folder" data-t="set.folder"></button>
+      <button type="button" id="repair" data-t="set.repair"></button>
     </div>
-    <p id="repair-note" class="note">La réparation retélécharge le jeu et les mods. Tes options et captures sont conservées.</p>
-    <div class="end"><small id="version"></small><button class="primary">Enregistrer</button></div>
+    <p id="repair-note" data-t="set.repairNote"></p>
+    <div class="end"><small id="version"></small><button class="primary" data-t="set.save"></button></div>
   </form>
 </dialog>
 
 <script src="../../node_modules/skinview3d/bundles/skinview3d.bundle.js"></script>
+<script src="flags.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

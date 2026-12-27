@@ -21,7 +21,7 @@ class ReliableLaunch extends Launch {
       if (data && !this.failure) return data;
     }
     const f = this.failure;
-    return { error: String(f?.error?.message ?? f?.error ?? f?.message ?? 'téléchargement impossible') };
+    return { error: String(f?.error?.message ?? f?.error ?? f?.message ?? 'download') };
   }
 }
 
@@ -29,14 +29,14 @@ function launchGame({ root, account, settings, config }, on) {
   const game = new ReliableLaunch();
   let speed = 0;
   let started = false;
-  game.on('check', (n, total) => on.step('Vérification des fichiers', n / total));
+  game.on('check', (n, total) => on.step('step.check', n / total));
   game.on('speed', (s) => { speed = s; });
-  game.on('progress', (n, total) => on.step('Téléchargement du jeu', total ? n / total : 0, speed));
-  game.on('patch', () => on.step('Installation de NeoForge', null));
-  game.on('extract', () => on.step('Installation de Java', null));
+  game.on('progress', (n, total) => on.step('step.download', total ? n / total : 0, speed));
+  game.on('patch', () => on.step('step.neoforge', null));
+  game.on('extract', () => on.step('step.java', null));
   game.on('data', (line) => {
     on.log(String(line));
-    if (String(line).startsWith('Launching with arguments')) on.step('Ouverture de Minecraft', 1);
+    if (String(line).startsWith('Launching with arguments')) on.step('step.open', 1);
     else if (!started && /ImmediateWindowProvider|Setting user:|Backend library: LWJGL/.test(line)) { started = true; on.started(); }
   });
   game.on('close', (code) => on.closed(code, started));

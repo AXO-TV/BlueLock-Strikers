@@ -1,7 +1,7 @@
 {
   "name": "bluelock-strikers-launcher",
   "productName": "Blue Lock Strikers",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Launcher du serveur Minecraft Blue Lock : STRIKERS",
   "author": "AXO",
   "private": true,
@@ -36,7 +36,8 @@
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": true,
-      "artifactName": "BlueLockStrikers-Setup-${version}.${ext}"
+      "artifactName": "BlueLockStrikers-Windows.${ext}",
+      "differentialPackage": false
     },
     "mac": {
       "target": [
@@ -48,7 +49,7 @@
         }
       ],
       "category": "public.app-category.games",
-      "artifactName": "BlueLockStrikers-Mac-${version}.${ext}",
+      "artifactName": "BlueLockStrikers-Mac.${ext}",
       "identity": "-",
       "hardenedRuntime": false,
       "gatekeeperAssess": false
@@ -56,12 +57,12 @@
     "linux": {
       "target": "AppImage",
       "category": "Game",
-      "artifactName": "BlueLockStrikers-Linux-${version}.${ext}"
+      "artifactName": "BlueLockStrikers-Linux.${ext}"
     }
   },
   "dependencies": {
-    "@fontsource-variable/saira": "^6.0.0",
-    "@fontsource/saira-stencil-one": "^6.0.0",
+    "@fontsource/barlow-condensed": "^6.0.1",
+    "@fontsource/rajdhani": "^6.0.0",
     "@xhayper/discord-rpc": "^1.5.1",
     "electron-updater": "^6.8.11",
     "minecraft-java-core": "^4.2.9",

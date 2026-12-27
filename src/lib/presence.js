@@ -9,13 +9,13 @@ class Presence {
     client.on('disconnected', () => { if (this.client === client) this.client = null; });
     try { await client.login(); if (this.last) this.set(...this.last); } catch { this.client = null; }
   }
-  set(details, url, since) {
-    this.last = [details, url, since];
+  set(details, join, url, since) {
+    this.last = [details, join, url, since];
     this.client?.user?.setActivity({
       details,
       state: 'Blue Lock : STRIKERS',
       startTimestamp: since,
-      buttons: url ? [{ label: 'Rejoindre le Discord', url }] : undefined,
+      buttons: url ? [{ label: join, url }] : undefined,
     }).catch(() => {});
   }
   stop() { this.client?.destroy().catch(() => {}); }

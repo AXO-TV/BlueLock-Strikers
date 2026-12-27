@@ -1,6 +1,9 @@
 // Tout ce que le launcher lit sur le site, fourni par le plugin Azuriom « strikers-launcher ».
 const path = require('path');
 const { readJson, writeJson } = require('./store');
+const { UserError } = require('./i18n');
+
+const LINKS = ['site', 'shop', 'vote', 'changelog', 'wiki'];
 
 const text = (v, max = 400) => (typeof v === 'string' ? v.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const httpUrl = (v) => (typeof v === 'string' && /^https?:\/\//i.test(v) ? v : '');
@@ -27,7 +30,7 @@ class Remote {
     } catch (error) {
       const data = readJson(file, null);
       if (data) return { data, offline: true };
-      throw error;
+      throw new UserError('err.site', error.message);
     }
   }
 
@@ -45,9 +48,10 @@ class Remote {
       discordUrl: httpUrl(data.discord?.url),
       discordAppId: text(data.discord?.app),
       maintenance: data.maintenance?.active === true,
-      maintenanceMessage: text(data.maintenance?.message) || 'Le serveur est en maintenance.',
+      maintenanceMessage: text(data.maintenance?.message),
       updatesUrl: httpUrl(data.updates),
-      macVersion: text(data.mac?.version),
+      background: httpUrl(data.background),
+      links: LINKS.map((key) => ({ key, url: httpUrl(data.links?.[key]) })).filter((l) => l.url),
       downloadPage: httpUrl(data.page),
     };
   }
@@ -62,9 +66,15 @@ class Remote {
     })).filter((n) => n.title);
   }
 
+  // Version annoncée par GitHub pour macOS, où la mise à jour ne peut pas être automatique.
+  async macVersion(updatesUrl) {
+    const res = await fetch(`${updatesUrl}/latest-mac.yml`, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    return res.ok ? (await res.text()).match(/^version:\s*([\d.]+)/m)?.[1] ?? '' : '';
+  }
+
   async files() {
     const { data } = await this.cached('fichiers', `${this.api}/files`);
-    if (!Array.isArray(data.files)) throw new Error('Le site ne renvoie pas la liste des fichiers du jeu.');
+    if (!Array.isArray(data.files)) throw new UserError('err.site', 'files');
     return data.files;
   }
 }

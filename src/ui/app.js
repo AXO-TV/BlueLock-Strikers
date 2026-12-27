@@ -1,85 +1,93 @@
 /* global skinview3d */
 const $ = (id) => document.getElementById(id);
 const api = window.launcher;
-let account = null;
+let strings = {};
 let settings = {};
+let account = null;
 let maintenance = null;
-let phase = 'idle';
+let online = false;
+let news = [];
+let status = { key: 'status.search' };
+let state = { phase: 'idle' };
+let card = null;
+let update = null;
+let repairNote = 'set.repairNote';
 let viewer = null;
 
-function showCard(message, withLog = false) {
-  $('card-text').textContent = message;
-  $('card-log').hidden = !withLog;
-  $('card').hidden = false;
-}
+const t = (key, vars = {}) => (strings[key] ?? '').replace(/\{(\w+)\}/g, (_m, name) => vars[name] ?? '');
 
-function moveBall(progress) {
-  const p = Math.min(1, Math.max(0, progress || 0));
-  $('ball').style.left = `calc(${p * 100}% - ${p * 32}px)`;
-  $('ball').firstElementChild.style.transform = `rotate(${p * 1440}deg)`;
-  $('run').setAttribute('aria-valuenow', Math.round(p * 100));
-}
+// Le pentagone à cinq pièces du logo.
+$('emblem').innerHTML = [0, 1, 2, 3, 4].map((i) => `<path transform="rotate(${i * 72})" d="M-46 -72L0 -98L46 -72L30 -45L-30 -45Z"/>`).join('');
 
 function render() {
-  const play = $('play');
-  const waiting = phase === 'working' || phase === 'running' || phase === 'login';
-  play.disabled = waiting || (account && maintenance);
-  play.classList.toggle('small', !account || phase === 'running' || Boolean(maintenance));
-  $('play-text').textContent = !account ? (phase === 'login' ? 'Connexion en cours' : 'Se connecter avec Microsoft')
-    : phase === 'running' ? 'Partie en cours' : maintenance ? 'Maintenance' : 'Jouer';
+  document.documentElement.lang = settings.language ?? 'en';
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+  document.querySelectorAll('[data-label]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.label)); el.title = t(el.dataset.label); });
+  document.querySelectorAll('#links button').forEach((el) => { el.textContent = t(`nav.${el.dataset.key}`); });
+  $('lang').innerHTML = `${window.FLAGS[settings.language] ?? ''}<span>${(settings.language ?? '').toUpperCase()}</span>`;
+  document.querySelectorAll('#lang-menu button').forEach((el) => el.setAttribute('aria-checked', el.dataset.code === settings.language));
+  $('repair-note').textContent = t(repairNote);
+  $('ram-out').textContent = t('set.gb', { n: $('ram').value });
+  renderPlay();
+  renderStatus();
+  renderNews();
+  renderNotices();
+}
+
+function renderPlay() {
+  const { phase } = state;
+  const waiting = phase !== 'idle';
+  const blocked = Boolean(account && maintenance);
+  const text = phase === 'login' ? 'play.waiting' : phase === 'running' ? 'play.running' : phase === 'working' ? 'play.preparing'
+    : !account ? 'play.login' : blocked ? 'play.maintenance' : 'play.play';
+  $('play').disabled = waiting || blocked;
+  $('play').classList.toggle('small', text !== 'play.play');
+  $('play-text').textContent = t(text);
+  $('nobody').hidden = Boolean(account);
+  $('who').hidden = !account;
   $('name').textContent = account?.name ?? '';
-  $('logout').hidden = !account || waiting;
-  if (!waiting) {
-    $('label').textContent = maintenance ?? (account ? 'Prêt à jouer' : 'Connecte-toi pour entrer sur le terrain');
-    $('detail').textContent = '';
-    $('run').classList.remove('busy-unknown');
-    moveBall(0);
-  }
+  $('logout').hidden = waiting;
+
+  const known = typeof state.progress === 'number';
+  const p = phase === 'running' ? 1 : phase === 'working' && known ? Math.min(1, Math.max(0, state.progress)) : 0;
+  $('run').classList.toggle('unknown', phase === 'working' && !known);
+  $('run').setAttribute('aria-valuenow', Math.round(p * 100));
+  $('run').setAttribute('aria-label', t('play.preparing'));
+  $('progress').style.width = `${p * 100}%`;
+  $('label').textContent = phase === 'working' ? t(state.key) : phase === 'running' ? t('running')
+    : blocked ? maintenance.message || t('maintenance') : t(account ? 'ready' : 'ready.login');
+  const speed = state.speed > 1e4 ? `, ${(state.speed / 1e6).toLocaleString(settings.language, { maximumFractionDigits: 1 })} ${t('speed')}` : '';
+  $('detail').textContent = phase === 'working' && known ? `${Math.floor(p * 100)} %${speed}` : '';
 }
 
-function showSkin() {
-  $('skin').hidden = !account;
-  $('spot').hidden = !account;
-  if (!account) return;
-  try {
-    if (!viewer) {
-      viewer = new skinview3d.SkinViewer({ canvas: $('skin'), width: 300, height: 400 });
-      viewer.controls.enableZoom = false;
-      viewer.controls.enablePan = false;
-      viewer.zoom = 0.86;
-      viewer.playerObject.rotation.y = -0.45;
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) viewer.animation = new skinview3d.IdleAnimation();
-    }
-    if (account.skin) viewer.loadSkin(account.skin, { model: account.slim ? 'slim' : 'default' });
-  } catch { $('skin').hidden = true; }
+function renderStatus() {
+  $('status').textContent = t(status.key, status);
+  $('fill').style.width = `${status.max ? Math.min(100, (status.online / status.max) * 100) : 0}%`;
 }
 
-function setAccount(next) { account = next; showSkin(); render(); }
-
-function showNews(list, online) {
+function renderNews() {
   const box = $('news');
   box.replaceChildren();
-  if (!list.length) {
+  if (!news.length) {
     const p = document.createElement('p');
-    p.textContent = online ? "Pas encore d'actualité." : 'Le site du serveur ne répond pas. Les actualités reviendront avec lui.';
+    p.textContent = t(online ? 'news.empty' : 'news.offline');
     box.append(p);
   }
-  for (const n of list) {
+  for (const n of news) {
     const item = document.createElement('article');
-    const title = document.createElement('h2');
+    const title = document.createElement('h3');
     title.textContent = n.title;
     item.append(title);
     const date = new Date(n.date);
     if (n.date && !Number.isNaN(+date)) {
       const time = document.createElement('time');
-      time.textContent = date.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+      time.textContent = date.toLocaleDateString(settings.language, { day: 'numeric', month: 'long', year: 'numeric' });
       item.append(time);
     }
     if (n.body) { const p = document.createElement('p'); p.textContent = n.body; item.append(p); }
     if (n.url) {
       const b = document.createElement('button');
-      b.className = 'text';
-      b.textContent = "Lire l'article";
+      b.textContent = t('news.read');
       b.onclick = () => api.openLink(n.url);
       item.append(b);
     }
@@ -87,66 +95,80 @@ function showNews(list, online) {
   }
 }
 
-api.on('state', (s) => {
-  phase = s.phase === 'error' ? 'idle' : s.phase;
-  if (s.phase === 'error') showCard(s.message, s.log);
-  if (s.phase === 'working') {
-    $('card').hidden = true;
-    const known = typeof s.progress === 'number';
-    $('label').textContent = s.label;
-    $('detail').textContent = known
-      ? `${Math.min(100, Math.floor(s.progress * 100))} %${s.speed > 1e4 ? `, ${(s.speed / 1e6).toFixed(1).replace('.', ',')} Mo/s` : ''}` : '';
-    $('run').classList.toggle('busy-unknown', !known);
-    if (known) moveBall(s.progress);
+function renderNotices() {
+  $('card').hidden = !card;
+  if (card) {
+    $('card-text').textContent = card.message || t(card.key, { detail: card.detail });
+    $('card-log').hidden = !card.log;
   }
-  if (s.phase === 'running') { $('label').textContent = 'Bon match !'; $('detail').textContent = ''; moveBall(1); }
-  render();
+  $('update').hidden = !update;
+  if (update) {
+    $('update-text').textContent = t(update.manual ? 'update.available' : 'update.ready', update);
+    $('update-go').textContent = t(update.manual ? 'update.download' : 'update.restart');
+  }
+}
+
+function showSkin() {
+  $('skin').hidden = !account;
+  if (!account) return;
+  try {
+    if (!viewer) {
+      viewer = new skinview3d.SkinViewer({ canvas: $('skin'), width: 300, height: 380 });
+      viewer.controls.enableZoom = false;
+      viewer.controls.enablePan = false;
+      viewer.zoom = 0.88;
+      viewer.playerObject.rotation.y = 0.4;
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) viewer.animation = new skinview3d.IdleAnimation();
+    }
+    if (account.skin) viewer.loadSkin(account.skin, { model: account.slim ? 'slim' : 'default' });
+  } catch { $('skin').hidden = true; }
+}
+
+function setAccount(next) { account = next; showSkin(); renderPlay(); }
+
+api.on('state', (s) => {
+  if (s.phase === 'error') { card = s; state = { phase: 'idle' }; } else { state = s; if (s.phase === 'working') card = null; }
+  renderPlay();
+  renderNotices();
 });
-api.on('status', (s) => {
-  const el = $('status');
-  if (!s.up) { el.textContent = 'Serveur hors ligne'; return; }
-  const n = document.createElement('b');
-  n.textContent = s.online;
-  el.replaceChildren(n, ` ${s.online > 1 ? 'joueurs' : 'joueur'} en ligne sur ${s.max}`);
-});
+api.on('status', (s) => { status = s.up ? { key: 'status.players', online: s.online, max: s.max } : { key: 'status.offline' }; renderStatus(); });
 api.on('account', setAccount);
-api.on('update', (u) => {
-  $('update-text').textContent = `La version ${u.version} du launcher est ${u.manual ? 'disponible' : 'prête'}.`;
-  $('update-go').textContent = u.manual ? 'Télécharger' : 'Redémarrer';
-  $('update').hidden = false;
-});
+api.on('update', (u) => { update = u; renderNotices(); });
 
 $('play').onclick = async () => {
-  if (account) { phase = 'working'; render(); api.play(); return; }
-  phase = 'login';
-  render();
+  if (account) { state = { phase: 'working', key: 'step.account' }; renderPlay(); api.play(); return; }
+  state = { phase: 'login' };
+  renderPlay();
   const r = await api.login();
-  phase = 'idle';
-  if (r.error) showCard(r.error);
-  if (r.account) { $('card').hidden = true; setAccount(r.account); }
-  render();
+  state = { phase: 'idle' };
+  if (r.error) card = r.error;
+  if (r.account) { card = null; setAccount(r.account); }
+  renderPlay();
+  renderNotices();
 };
 $('logout').onclick = async () => { if (await api.logout()) setAccount(null); };
-$('discord').onclick = () => api.openLink('discord');
-$('card-close').onclick = () => { $('card').hidden = true; };
+$('card-close').onclick = () => { card = null; renderNotices(); };
 $('card-log').onclick = () => api.openLog();
 $('update-go').onclick = () => api.installUpdate();
 $('min').onclick = () => api.minimize();
 $('close').onclick = () => api.close();
 $('folder').onclick = () => api.openFolder();
-$('repair').onclick = async () => {
-  $('repair-note').textContent = (await api.repair())
-    ? 'Installation nettoyée. Tout sera retéléchargé au prochain clic sur Jouer.' : "Ferme d'abord le jeu, puis relance la réparation.";
-};
+$('repair').onclick = async () => { repairNote = (await api.repair()) ? 'set.repairDone' : 'set.repairBusy'; $('repair-note').textContent = t(repairNote); };
+
+const toggleLanguages = (open) => { $('lang-menu').hidden = !open; $('lang').setAttribute('aria-expanded', open); };
+$('lang').onclick = (e) => { e.stopPropagation(); toggleLanguages($('lang-menu').hidden); };
+document.addEventListener('click', () => toggleLanguages(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('lang-menu').hidden) { toggleLanguages(false); $('lang').focus(); } });
 
 const CHECKS = ['fullscreen', 'joinServer', 'keepOpen'];
 const NUMBERS = ['ram', 'width', 'height'];
-$('ram').oninput = () => { $('ram-out').textContent = `${$('ram').value} Go`; };
+$('ram').oninput = () => { $('ram-out').textContent = t('set.gb', { n: $('ram').value }); };
 $('open-settings').onclick = () => {
   for (const k of CHECKS) $(k).checked = settings[k];
   for (const k of NUMBERS) $(k).value = settings[k];
   $('ram').oninput();
-  $('settings').returnValue = '';
+  repairNote = 'set.repairNote';
+  $('repair-note').textContent = t(repairNote);
   $('settings').showModal();
 };
 $('settings').querySelector('form').onsubmit = async () => {
@@ -156,15 +178,31 @@ $('settings').querySelector('form').onsubmit = async () => {
   settings = await api.saveSettings(patch);
 };
 
-render();
-showSkin();
 api.init().then((d) => {
-  settings = d.settings;
-  maintenance = d.maintenance ?? null;
+  ({ strings, settings, online, news, maintenance = null } = d);
   $('ram').max = d.maxRam;
   $('version').textContent = `Launcher ${d.version}`;
-  $('discord').hidden = !d.discord;
-  if (!d.hasServer) $('status').textContent = d.online ? 'Adresse du serveur à venir' : 'Serveur injoignable';
-  showNews(d.news, d.online);
+  if (!online) status = { key: 'status.site' };
+  else if (!d.hasServer) status = { key: 'status.none' };
+  for (const link of d.links ?? []) {
+    const b = document.createElement('button');
+    b.dataset.key = link.key;
+    b.onclick = () => api.openLink(link.url);
+    $('links').append(b);
+  }
+  for (const { code, name } of d.languages) {
+    const b = document.createElement('button');
+    b.setAttribute('role', 'menuitemradio');
+    b.dataset.code = code;
+    b.innerHTML = window.FLAGS[code];
+    b.append(name);
+    b.onclick = async () => { ({ settings, strings } = await api.setLanguage(code)); render(); };
+    $('lang-menu').append(b);
+  }
+  if (d.background) {
+    $('background').onload = () => { $('background').hidden = false; };
+    $('background').src = d.background;
+  }
   setAccount(d.account);
+  render();
 });
