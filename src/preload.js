@@ -1,0 +1,19 @@
+const { contextBridge, ipcRenderer } = require('electron');
+const call = (name) => (arg) => ipcRenderer.invoke(name, arg);
+contextBridge.exposeInMainWorld('launcher', {
+  init: call('init'),
+  login: call('login'),
+  logout: call('logout'),
+  play: call('play'),
+  repair: call('repair'),
+  saveSettings: call('settings'),
+  openLink: call('link'),
+  openFolder: call('folder'),
+  openLog: call('log'),
+  installUpdate: call('update'),
+  minimize: call('minimize'),
+  close: call('close'),
+  on: (event, fn) => {
+    if (['state', 'status', 'account', 'update'].includes(event)) ipcRenderer.on(event, (_e, data) => fn(data));
+  },
+});
